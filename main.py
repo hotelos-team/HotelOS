@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from prebook import router as prebook_router
 from routers.pricing import router as pricing_router
 from routers.stays import router as stays_router
+from services import router as services_router
+from revenue import router as revenue_router
 
 load_dotenv("important.env")
 
@@ -25,7 +27,8 @@ app.add_middleware(
 app.include_router(prebook_router)
 app.include_router(pricing_router)
 app.include_router(stays_router)
-
+app.include_router(services_router)
+app.include_router(revenue_router)
 
 class User(BaseModel):
     username: str

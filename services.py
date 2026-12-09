@@ -1,7 +1,7 @@
 """HotelOS service router. Run with one Uvicorn worker (JSON prototype).
 
 Uses existing users.json passwords and important.env for compatibility.
-An active reservation must have status='checked_in' and its room occupied.
+An active reservation must explicitly indicate checked-in and its room be occupied.
 Money is stored as integer paise. No room charges or payments are modified.
 """
 import json
@@ -109,6 +109,17 @@ def staff_only(actor=Depends(authenticate)):
     return actor
 
 
+def reservation_status(row):
+    """Accept spelling variants, but never treat Paid/Confirmed as checked in."""
+    def normalize(value):
+        return str(value).strip().lower().replace('_', '').replace('-', '').replace(' ', '')
+    states = [normalize(row[key]) for key in ('reservation_status', 'status')
+              if row.get(key) is not None]
+    if len(set(states)) > 1:
+        raise HTTPException(409, 'Conflicting reservation_status and status; correct the reservation')
+    return states[0] if states else ''
+
+
 def get_reservation(reservation_id, actor, active=False):
     for row in read_records('reservations.json'):
         if same_id(row.get('reservation_id', row.get('id')), reservation_id):
@@ -116,15 +127,15 @@ def get_reservation(reservation_id, actor, active=False):
                 raise HTTPException(403, 'This reservation does not belong to you')
             if not active:
                 return row
-            if row.get('status') != 'checked_in':
-                raise HTTPException(409, 'Services require reservation status checked_in')
+            if reservation_status(row) != 'checkedin':
+                raise HTTPException(409, 'Services require a checked-in reservation; Paid, Confirmed and Prebooked are not check-in states')
             for group in read_records('rooms.json'):
                 for room in group.get('room', []):
                     if same_id(room.get('room_id'), row.get('room_id')):
                         if room.get('status') != 'occupied':
                             raise HTTPException(409, 'The reserved room is not occupied')
                         return row
-            raise HTTPException(404, 'Room not found')
+            raise HTTPException(404, 'Reservation room_id is absent from rooms.json; correct the booking-room link')
     raise HTTPException(404, 'Reservation not found')
 
 
