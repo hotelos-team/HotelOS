@@ -1,26 +1,77 @@
 [
-  {
-    "reservation_id": 5001,
-    "user_id": 1,
-    "room_id": 101,
-    "total_price": 250.0,
-    "advance_paid": 50.0,
-    "reservation_status": "Confirmed"
-  },
-  {
-    "reservation_id": 5002,
-    "user_id": 2,
-    "room_id": 102,
-    "total_price": 500.0,
-    "advance_paid": 100.0,
-    "reservation_status": "Pending"
-  },
-  {
-    "reservation_id": 5003,
-    "user_id": 3,
-    "room_id": 103,
-    "total_price": 350.0,
-    "advance_paid": 350.0,
-    "reservation_status": "Paid"
-  }
+    {
+        "reservation_id": "65a432a1-b2c0-40e0-a934-f461c89cb96b",
+        "user_id": "4",
+        "room_id": 7001,
+        "room_type": "standard",
+        "check_in": "2026-12-04",
+        "check_out": "2026-12-24",
+        "total_price": 59360.0,
+        "advance_paid": 0.0,
+        "price_breakdown": {
+            "room_type": "Standard",
+            "check_in": "2026-12-04",
+            "check_out": "2026-12-24",
+            "nights": 20,
+            "base_rate_per_night": 2500,
+            "base_amount": 50000,
+            "projected_occupancy_percent": 0.0,
+            "occupancy_multiplier": 1.0,
+            "amount_after_occupancy": 50000.0,
+            "weekend_nights": [
+                "2026-12-04",
+                "2026-12-05",
+                "2026-12-11",
+                "2026-12-12",
+                "2026-12-18",
+                "2026-12-19"
+            ],
+            "weekend_surcharge_per_night": 500,
+            "weekend_surcharge_total": 3000,
+            "subtotal_before_gst": 53000.0,
+            "gst_rate_percent": 12.0,
+            "gst_amount": 6360.0,
+            "total_price": 59360.0,
+            "currency": "INR"
+        },
+        "reservation_status": "prebooked",
+        "status": "checked_in",
+        "actual_check_in": "2026-12-09T12:53:45.153451+00:00"
+    },
+    {
+        "reservation_id": "e58367f8-b4f9-4e43-ac40-03b2a7dfb7da",
+        "user_id": "5",
+        "room_id": 7002,
+        "room_type": "standard",
+        "check_in": "2026-12-09",
+        "check_out": "2026-12-19",
+        "total_price": 29680.0,
+        "advance_paid": 0.0,
+        "price_breakdown": {
+            "room_type": "Standard",
+            "check_in": "2026-12-09",
+            "check_out": "2026-12-19",
+            "nights": 10,
+            "base_rate_per_night": 2500,
+            "base_amount": 25000,
+            "projected_occupancy_percent": 3.33,
+            "occupancy_multiplier": 1.0,
+            "amount_after_occupancy": 25000.0,
+            "weekend_nights": [
+                "2026-12-11",
+                "2026-12-12",
+                "2026-12-18"
+            ],
+            "weekend_surcharge_per_night": 500,
+            "weekend_surcharge_total": 1500,
+            "subtotal_before_gst": 26500.0,
+            "gst_rate_percent": 12.0,
+            "gst_amount": 3180.0,
+            "total_price": 29680.0,
+            "currency": "INR"
+        },
+        "reservation_status": "checked_in",
+        "status": "checked_in",
+        "actual_check_in": "2026-12-09T13:41:12.074093+00:00"
+    }
 ]
