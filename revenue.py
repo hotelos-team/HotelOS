@@ -7,6 +7,7 @@ Canonical *_paise fields take precedence; invalid canonical fields are errors.
 from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, HTTPException
 from services import authenticate, read_records, same_id, store_lock
+from money_utils import add_rupee_fields
 
 router = APIRouter(prefix='/api/revenue', tags=['Revenue'])
 
@@ -140,6 +141,8 @@ def revenue_summary(actor=Depends(admin_only)):
         reservations = read_records('reservations.json')
         services = read_records('services.json', allow_missing=True)
     try:
-        return calculate_revenue(reservations, services)
+        return add_rupee_fields(
+    calculate_revenue(reservations, services)
+)
     except ValueError as exc:
         raise HTTPException(503, str(exc))
