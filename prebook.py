@@ -55,7 +55,7 @@ def validate_stay_dates(check_in: str, check_out: str):
 # 5. Register a new user from prebook
 @router.post("/api/prebook/register", status_code=201)
 def register_from_prebook(user: UserAuth):
-    from main import encrypter, find_largest_id
+    from main import encrypter
 
     users = read_json("users.json")
 
@@ -63,7 +63,7 @@ def register_from_prebook(user: UserAuth):
         if u.get("username") == user.username:
             raise HTTPException(status_code=409, detail="username already exists")
 
-    new_id = find_largest_id() + 1
+    new_id = max((u.get("user_id") or u.get("id") or 0 for u in users), default=0) + 1
     encrypted_pw = encrypter(user.password)
 
     new_user = {
