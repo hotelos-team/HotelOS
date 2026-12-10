@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
+from money_utils import add_rupee_fields
 
 router = APIRouter(prefix="/api/bookings", tags=["Check-in / Check-out"])
 
@@ -255,7 +256,9 @@ def save_payment_records(rows):
 def get_bill(reservation_id: str, actor=Depends(payment_admin)):
     with store_lock:
         rows = payment_records(RESERVATIONS_FILE)
-        return payment_bill(payment_reservation(rows, reservation_id))
+        return add_rupee_fields(
+    payment_bill(payment_reservation(rows, reservation_id))
+)
 
 
 @router.put("/{reservation_id}/payments", tags=["Payments"])
@@ -293,5 +296,11 @@ def record_payment_totals(reservation_id: str, body: PaymentTotals,
                 "confirmed_by": actor.get("username", actor["role"]),
             })
             save_payment_records(rows)
-        return {"message": "Payment totals recorded" if changed else "Payment totals already recorded",
-                **payment_bill(reservation)}
+        return add_rupee_fields({
+            "message": (
+                "Payment totals recorded"
+                if changed
+                else "Payment totals already recorded"
+            ),
+            **payment_bill(reservation),
+        })
