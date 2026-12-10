@@ -1,15 +1,18 @@
 import json
 import os
+from json import JSONDecodeError
+
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-
+from datetime import date
 from prebook import router as prebook_router
 from routers.pricing import router as pricing_router
 from routers.stays import router as stays_router
-from services import router as services_router
 from revenue import router as revenue_router
+from services import router as service_router
+from reservations import router as reservations_router
 
 load_dotenv("important.env")
 
@@ -27,13 +30,16 @@ app.add_middleware(
 app.include_router(prebook_router)
 app.include_router(pricing_router)
 app.include_router(stays_router)
-app.include_router(services_router)
 app.include_router(revenue_router)
+app.include_router(service_router)
+app.include_router(reservations_router)
 
 class User(BaseModel):
     username: str
     password: str
 
+class Admin(BaseModel):
+    password: str = Field(min_length=1,max_length=10)
 
 @app.get("/", tags=["Server"])
 def home():
@@ -47,21 +53,31 @@ def health():
 
 # Gives the users.json file asked by Admin only
 @app.get("/users/{x_role}/{password}", tags=["Server"])
-def users_data(x_role: str = "", password: str = ""):
-    if check_role(x_role, allowed=["Admin"]) is None and admin_or_service_login(x_role, password) == "Success":
+def users_data(password:str = "",x_role: str = ""):
+    if check_role(x_role, allowed=["Admin"])== None and admin_or_service_login(x_role, password) == "Success":
         if not os.path.exists("users.json"):
             return {"message": "no users found"}
-        return data_giver_user()
+        else:
+            try:
+                data=data_giver_user()
+                return data
+            except json.JSONDecodeError:
+                raise HTTPException(status_code=400,detail="USERS json file is empty")
     raise HTTPException(status_code=403, detail=f"The role {x_role} is not allowed to see")
 
 
 # Gives rooms.json only if the x_role is Admin
 @app.get("/rooms/{x_role}/{password}", tags=["Server"])
-def rooms_data(x_role: str = "", password: str = ""):
+def rooms_data(password:str = "", x_role: str = ""):
     if check_role(x_role, allowed=["Admin"]) is None and admin_or_service_login(x_role, password) == "Success":
         if not os.path.exists("rooms.json"):
             return {"message": "no rooms found"}
-        return data_giver_room()
+        else:
+            try:
+                room=data_giver_room()
+                return room
+            except JSONDecodeError:
+                raise HTTPException(status_code=400,detail="ROOMS json file is emptu")
     raise HTTPException(status_code=403, detail=f"The role {x_role} is not allowed to see")
 
 
@@ -111,7 +127,10 @@ def login(username: str = None, password: str = None, x_role: str = "User"):
     if not os.path.exists("users.json"):
         raise HTTPException(status_code=404, detail="users.json file does not exist")
 
-    data = data_giver_user() or []
+    try:
+        data=data_giver_user()
+    except JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Users json file is empty")
 
     for user in data:
         if user.get("username") == username:
@@ -138,22 +157,59 @@ def customer_id(username: str):
         raise HTTPException(status_code=404, detail="user data null")
 
     all_data = data_giver_user() or []
-    for user in all_data:
-        if user.get("username", "").strip() == username.strip():
-            return {"user_id": user.get("user_id") or user.get("id")}
-    raise HTTPException(status_code=404, detail="user doesn't exist")
+    user = None
+    for u in all_data:
+        if u.get("username", "").strip() == username.strip():
+            user = u
+            break
+    if not user:
+        raise HTTPException(status_code=404, detail="user doesn't exist")
+
+    user_id = user.get("user_id") or user.get("id")
+
+    reservations = []
+    if os.path.exists("reservations.json"):
+        with open("reservations.json", "r", encoding="utf-8") as f:
+            loaded = json.load(f)
+            if type(loaded) is list:
+                reservations = loaded
+
+    user_res = [r for r in reservations if str(r.get("user_id")) == str(user_id)]
+
+    return {
+        "user_id": user_id,
+        "rooms_booked": len(user_res),
+        "total_bill": sum(r.get("total_price", 0) for r in user_res),
+        "days_stayed": sum(r.get("price_breakdown", {}).get("nights", 0) for r in user_res),
+    }
 
 
 @app.get("/customers/search/{id}", tags=["Searching"])
 def customer_search(id: int):
-    if not os.path.exists("users.json"):
-        raise HTTPException(status_code=404, detail="user data null")
+    users = data_giver_user() or []
+    user = None
+    for u in users:
+        if (u.get("user_id") or u.get("id")) == id:
+            user = u
+            break
+    if not user:
+        raise HTTPException(status_code=404, detail="id doesn't exist")
 
-    all_data = data_giver_user() or []
-    for user in all_data:
-        if (user.get("user_id") or user.get("id")) == id:
-            return {"username": user.get("username")}
-    raise HTTPException(status_code=404, detail="id doesn't exist")
+    reservations = []
+    if os.path.exists("reservations.json"):
+        with open("reservations.json", "r", encoding="utf-8") as f:
+            loaded = json.load(f)
+            if type(loaded) is list:
+                reservations = loaded
+
+    user_res = [r for r in reservations if str(r.get("user_id")) == str(id)]
+
+    return {
+        "username": user.get("username"),
+        "rooms_booked": len(user_res),
+        "total_bill": sum(r.get("total_price", 0) for r in user_res),
+        "days_stayed": sum(r.get("price_breakdown", {}).get("nights", 0) for r in user_res),
+    }
 
 
 @app.delete("/customer/delete/{username}/{password}", tags=["Delete"])
@@ -194,7 +250,7 @@ def find_largest_id():
 def data_giver_user():
     if os.path.exists("users.json"):
         with open("users.json", "r") as file:
-            return json.load(file)
+            return json.load(file) or []
     return None
 
 
