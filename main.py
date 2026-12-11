@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
 from datetime import date
 from prebook import router as prebook_router
 from routers.pricing import router as pricing_router
@@ -15,6 +16,9 @@ from services import router as service_router
 from reservations import router as reservations_router
 
 load_dotenv("important.env")
+BASE_DIR=Path(__file__).resolve().parent
+ROOMS_DIR=BASE_DIR / "rooms.json"
+USERS_DIR=BASE_DIR / "users.json"
 
 app = FastAPI()
 
@@ -55,31 +59,21 @@ def health():
 # Gives the users.json file asked by Admin only
 @app.post("/users", tags=["Server"])
 def users_data(role:ROLE):
-    if check_role(role.x_role, allowed=["admin"])== None and admin_or_service_login(role.x_role, role.password) == "success":
-        if not os.path.exists("users.json"):
-            return {"message": "no users found"}
-        else:
-            try:
-                data=data_giver_user()
-                return data
-            except json.JSONDecodeError:
-                raise HTTPException(status_code=400,detail="USERS json file is empty")
-    raise HTTPException(status_code=403, detail=f"The role {role.x_role} is not allowed to see")
+    if check_role(role.x_role, allowed=["admin"])== None and admin_or_service_login(role) == "success":
+        data=data_giver_user()
+        return data
+    else:
+        raise HTTPException(status_code=403, detail=f"The role {role.x_role} is not allowed to see")
 
 
 # Gives rooms.json only if the x_role is Admin
 @app.post("/rooms", tags=["Server"])
 def rooms_data(role:ROLE):
-    if check_role(role.x_role, allowed=["Admin"]) is None and admin_or_service_login(role.x_role, role.password) == "Success":
-        if not os.path.exists("rooms.json"):
-            return {"message": "no rooms found"}
-        else:
-            try:
-                room=data_giver_room()
-                return room
-            except JSONDecodeError:
-                raise HTTPException(status_code=400,detail="ROOMS json file is emptu")
-    raise HTTPException(status_code=403, detail=f"The role {role.x_role} is not allowed to see")
+    if check_role(role.x_role, allowed=["admin"]) is None and admin_or_service_login(role) == "success":
+        room=data_giver_room()
+        return room
+    else:
+        raise HTTPException(status_code=403, detail=f"The role {role.x_role} is not allowed to see")
 
 
 # Checks roles: Admin | Service | User (returns None if valid)
@@ -138,9 +132,9 @@ def login(users:User , x_role: str = "user"):
         if user.get("username") == users.username:
             if decrypter(user.get("password")) == users.password:
                 return "login successful"
-            return "password incorrect"
+            raise HTTPException(status_code=401,detail="unauthorized")
 
-    return "user does not exist"
+    raise HTTPException(status_code=404, detail="user not found in the file")
 
 
 @app.post("/staff_login", tags=["Staff"])
@@ -214,19 +208,19 @@ def customer_search(id: int):
     }
 
 
-@app.delete("/customer/delete/{username}/{password}", tags=["Delete"],status_code=204)
-def delete_customer(username: str, password: str, x_role: str = "user"):
+@app.delete("/customer/delete/", tags=["Delete"],status_code=204)
+def delete_customer(users:User, x_role: str = "user"):
     check_role(x_role, allowed=["user", "admin"])
 
     if not os.path.exists("users.json"):
         raise HTTPException(status_code=404, detail="file doesn't exist")
 
     all_data = data_giver_user() or []
-    clean_username = username.strip()
+    clean_username = users.username.strip()
 
     for user in all_data:
         if user.get("username") == clean_username:
-            if decrypter(user.get("password")) != password:
+            if decrypter(user.get("password")) != users.password:
                 raise HTTPException(status_code=403, detail="password incorrect")
 
             all_data.remove(user)
@@ -253,24 +247,34 @@ def find_largest_id():
 
 
 def data_giver_user():
-    if os.path.exists("users.json"):
-        with open("users.json", "r") as file:
-            return json.load(file) or []
-    return None
+    if USERS_DIR.exists():
+        try:
+            with open(USERS_DIR, "r", encoding="utf-8") as f:
+                users = json.load(f)
+                return users
+        except JSONDecodeError:
+            raise HTTPException(status_code=400, detail="users.json file is empty")
+    else:
+        raise HTTPException(status_code=404, detail="file doesn't exist")
 
 
 def data_giver_room():
-    if os.path.exists("rooms.json"):
-        with open("rooms.json", "r") as file:
-            return json.load(file)
-    return None
+    if ROOMS_DIR.exists():
+        try:
+            with open(ROOMS_DIR, "r", encoding="utf-8") as f:
+                room= json.load(f)
+                return room
+        except JSONDecodeError:
+            raise HTTPException(status_code=400, detail="rooms.json file is empty")
+    else:
+        raise HTTPException(status_code=404, detail="file doesn't exist")
 
 
 def encrypter(text: str) -> str:
     a = int(os.getenv("a"))
     b = int(os.getenv("b"))
     if text is None:
-        return ""
+        raise HTTPException(status_code=404, detail="null data in encrypter")
     return "".join(chr(ord(ch) * a + b) for ch in text)
 
 
@@ -278,5 +282,5 @@ def decrypter(text: str) -> str:
     a = int(os.getenv("a"))
     b = int(os.getenv("b"))
     if text is None:
-        return ""
-    return "".join(chr((ord(ch) - b) // a) for ch in text)
+        raise HTTPException(status_code=404, detail="null data in encrypter")
+    return "".join(chr((ord(ch) - b) //  a) for ch in text)
