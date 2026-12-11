@@ -35,11 +35,12 @@ app.include_router(service_router)
 app.include_router(reservations_router)
 
 class User(BaseModel):
-    username: str
-    password: str
+    username: str=Field(min_length=1,max_length=20)
+    password: str=Field(min_length=1,max_length=20)
 
-class Admin(BaseModel):
-    password: str = Field(min_length=1,max_length=10)
+class ROLE(BaseModel):
+    x_role:str = Field(min_length=1,max_length=10)
+    password: str = Field(min_length=1)
 
 @app.get("/", tags=["Server"])
 def home():
@@ -52,9 +53,9 @@ def health():
 
 
 # Gives the users.json file asked by Admin only
-@app.get("/users/{x_role}/{password}", tags=["Server"])
-def users_data(password:str = "",x_role: str = ""):
-    if check_role(x_role, allowed=["Admin"])== None and admin_or_service_login(x_role, password) == "Success":
+@app.post("/users", tags=["Server"])
+def users_data(role:ROLE):
+    if check_role(role.x_role, allowed=["admin"])== None and admin_or_service_login(role.x_role, role.password) == "success":
         if not os.path.exists("users.json"):
             return {"message": "no users found"}
         else:
@@ -63,13 +64,13 @@ def users_data(password:str = "",x_role: str = ""):
                 return data
             except json.JSONDecodeError:
                 raise HTTPException(status_code=400,detail="USERS json file is empty")
-    raise HTTPException(status_code=403, detail=f"The role {x_role} is not allowed to see")
+    raise HTTPException(status_code=403, detail=f"The role {role.x_role} is not allowed to see")
 
 
 # Gives rooms.json only if the x_role is Admin
-@app.get("/rooms/{x_role}/{password}", tags=["Server"])
-def rooms_data(password:str = "", x_role: str = ""):
-    if check_role(x_role, allowed=["Admin"]) is None and admin_or_service_login(x_role, password) == "Success":
+@app.post("/rooms", tags=["Server"])
+def rooms_data(role:ROLE):
+    if check_role(role.x_role, allowed=["Admin"]) is None and admin_or_service_login(role.x_role, role.password) == "Success":
         if not os.path.exists("rooms.json"):
             return {"message": "no rooms found"}
         else:
@@ -78,39 +79,40 @@ def rooms_data(password:str = "", x_role: str = ""):
                 return room
             except JSONDecodeError:
                 raise HTTPException(status_code=400,detail="ROOMS json file is emptu")
-    raise HTTPException(status_code=403, detail=f"The role {x_role} is not allowed to see")
+    raise HTTPException(status_code=403, detail=f"The role {role.x_role} is not allowed to see")
 
 
 # Checks roles: Admin | Service | User (returns None if valid)
 def check_role(x_role, allowed):
-    if x_role not in ("User", "Admin", "Service"):
-        raise HTTPException(status_code=401, detail="Send the header X-Role with Admin or Service or User")
     if x_role not in allowed:
-        raise HTTPException(status_code=403, detail=f"The role {x_role} is not allowed in {allowed}")
+        raise HTTPException(status_code=403, detail=f"The role \'{x_role}\' is not allowed in {allowed}")
+    if x_role not in ("user", "admin", "service"):
+        raise HTTPException(status_code=401, detail="Send the header X-Role with admin or service or user")
 
 
-@app.post("/signup/{username:str}/{password:str}", tags=["USER"])
-def sign_up(username: str = "", password: str = "", x_role: str = "User"):
-    check_role(x_role, allowed=["User"])
-
+@app.post("/signup/", tags=["USER"],status_code=201)
+def sign_up(users:User, x_role: str = "user"):
+    check_role(x_role, allowed=["user"])
+    if(users.username.lower()=="admin" or users.username.lower()=="service"):
+        raise HTTPException(status_code=400, detail=f"The role {users.username} not allowed")
     if not os.path.exists("users.json"):
         with open("users.json", "w") as file:
             json.dump([], file, indent=2)
 
     data = data_giver_user() or []
 
-    if username.strip() == "" or password.strip() == "":
-        raise HTTPException(status_code=400, detail="Invalid entry")
+    if users.username.strip() == "" or users.password.strip() == "":
+        raise HTTPException(status_code=400, detail="invalid entry")
 
     for user in data:
-        if username == user.get("username"):
-            raise HTTPException(status_code=409, detail=f"Conflict {username} already exists")
+        if users.username == user.get("username"):
+            raise HTTPException(status_code=409, detail=f"Conflict {users.username} already exists")
 
     new_id = find_largest_id() + 1
     new_entry = {
         "user_id": new_id,
-        "username": username.strip(),
-        "password": encrypter(password.strip()),
+        "username": users.username.strip(),
+        "password": encrypter(users.password.strip()),
     }
     data.append(new_entry)
 
@@ -119,10 +121,10 @@ def sign_up(username: str = "", password: str = "", x_role: str = "User"):
 
     return "success"
 
-
-@app.get("/login/{username:str}/{password:str}", tags=["USER"])
-def login(username: str = None, password: str = None, x_role: str = "User"):
-    check_role(x_role, allowed=["User"])
+#post just to accept the request body of User
+@app.post("/login", tags=["USER"])
+def login(users:User , x_role: str = "user"):
+    check_role(x_role, allowed=["user"])
 
     if not os.path.exists("users.json"):
         raise HTTPException(status_code=404, detail="users.json file does not exist")
@@ -130,25 +132,25 @@ def login(username: str = None, password: str = None, x_role: str = "User"):
     try:
         data=data_giver_user()
     except JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Users json file is empty")
+        raise HTTPException(status_code=400, detail="users json file is empty")
 
     for user in data:
-        if user.get("username") == username:
-            if decrypter(user.get("password")) == password:
-                return "Login Successful"
-            return "Password Incorrect"
+        if user.get("username") == users.username:
+            if decrypter(user.get("password")) == users.password:
+                return "login successful"
+            return "password incorrect"
 
-    return "User does not exist"
+    return "user does not exist"
 
 
-@app.get("/{x_role}/{password}", tags=["Staff"])
-def admin_or_service_login(x_role: str = None, password: str = None):
-    check_role(x_role, allowed=["Admin", "Service"])
-    if x_role == "Admin" and password == os.getenv("Admin_pass"):
-        return "Success"
-    elif x_role == "Service" and password == os.getenv("Service_pass"):
-        return "Success"
-    raise HTTPException(status_code=403, detail="The password is incorrect")
+@app.post("/staff_login", tags=["Staff"])
+def admin_or_service_login(role:ROLE):
+    check_role(role.x_role, allowed=["admin", "service"])
+    if role.x_role == "admin" and role.password == os.getenv("Admin_pass"):
+        return "success"
+    elif role.x_role == "service" and role.password == os.getenv("Service_pass"):
+        return "success"
+    raise HTTPException(status_code=403, detail="The x_role or password is incorrect")
 
 
 @app.get("/customers/id/{username}", tags=["Searching"])
@@ -212,9 +214,9 @@ def customer_search(id: int):
     }
 
 
-@app.delete("/customer/delete/{username}/{password}", tags=["Delete"])
-def delete_customer(username: str, password: str, x_role: str = "User"):
-    check_role(x_role, allowed=["User", "Admin"])
+@app.delete("/customer/delete/{username}/{password}", tags=["Delete"],status_code=204)
+def delete_customer(username: str, password: str, x_role: str = "user"):
+    check_role(x_role, allowed=["user", "admin"])
 
     if not os.path.exists("users.json"):
         raise HTTPException(status_code=404, detail="file doesn't exist")
@@ -225,7 +227,7 @@ def delete_customer(username: str, password: str, x_role: str = "User"):
     for user in all_data:
         if user.get("username") == clean_username:
             if decrypter(user.get("password")) != password:
-                raise HTTPException(status_code=403, detail="Password Incorrect")
+                raise HTTPException(status_code=403, detail="password incorrect")
 
             all_data.remove(user)
             with open("users.json", "w") as file:
@@ -236,6 +238,9 @@ def delete_customer(username: str, password: str, x_role: str = "User"):
     raise HTTPException(status_code=404, detail="User doesn't exist")
 
 
+
+
+#HELPER FUNCTIONS
 # Gives the largest user_id number from users.json safely
 def find_largest_id():
     data = data_giver_user() or []
