@@ -13,7 +13,7 @@ router = APIRouter(tags=["Prebooking"])
 
 class PrebookIn(BaseModel):
     user_id: str = Field(min_length=1, max_length=8)
-    room_id: int = Field(...)
+    room_id: int
     check_in: str = Field(...)
     check_out: str = Field(...)
 
