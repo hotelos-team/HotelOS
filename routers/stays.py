@@ -252,7 +252,7 @@ def save_payment_records(rows):
             os.unlink(filename)
 
 
-@router.get("/{reservation_id}/bill", tags=["Payments"])
+@router.get("/{reservation_id}/bill")
 def get_bill(reservation_id: str, actor=Depends(payment_admin)):
     with store_lock:
         rows = payment_records(RESERVATIONS_FILE)
@@ -261,7 +261,7 @@ def get_bill(reservation_id: str, actor=Depends(payment_admin)):
 )
 
 
-@router.put("/{reservation_id}/payments", tags=["Payments"])
+@router.put("/{reservation_id}/payments")
 def record_payment_totals(reservation_id: str, body: PaymentTotals,
                           actor=Depends(payment_admin)):
     """Confirm cumulative amounts RECEIVED, including all earlier advances.
