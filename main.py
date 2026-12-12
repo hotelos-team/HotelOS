@@ -15,6 +15,7 @@ from revenue import router as revenue_router
 from services import router as service_router
 from reservations import router as reservations_router
 
+
 load_dotenv("important.env")
 BASE_DIR=Path(__file__).resolve().parent
 ROOMS_DIR=BASE_DIR / "rooms.json"
@@ -54,6 +55,51 @@ def home():
 @app.get("/health", tags=["Server"])
 def health():
     return {"status": "ok"}
+
+#bill=room bill+services bill
+@app.get("/bill/{reservation_id}",tags=["Billing"])
+def bill(reservation_id:str=""):
+    if room_bill(reservation_id)==None or reservation_id=="":
+        raise HTTPException(status_code=400, detail="reservation_id is invalid")
+    elif services_bill(reservation_id)==None:
+        final_bill=room_bill(reservation_id)
+    else:
+        final_bill=room_bill(reservation_id)+services_bill(reservation_id)//100
+    return {"amount to be paid":final_bill}
+
+@app.post("/payments/{reservation_id}",tags=["Billing"])
+def payments(role:ROLE , reservation_id:str=""):
+    check_role(role.x_role, allowed=["admin"])
+    if(reservation_id==""):
+        raise HTTPException(status_code=422, detail="bad request")
+    if(admin_or_service_login(role)!="success"):
+        raise HTTPException(status_code=401,detail="unauthorized")
+
+    try:
+        with open("reservations.json", "r") as file:
+            data=json.load(file)
+    except JSONDecodeError:
+        raise HTTPException(status_code=400, detail="reservations.json file is empty")
+
+    updated_reservation=None
+    for r in data:
+        if(r.get("reservation_id") == reservation_id):
+            r["payment"]="done"
+            updated_reservation=r
+            break
+
+    if updated_reservation==None:
+        raise HTTPException(status_code=404, detail="reservation_id not found")
+
+    with open("reservations.json", "w") as file:
+        json.dump(data, file, indent=2)
+
+    return {"status":"paid","reservation_id":reservation_id}
+
+
+
+
+
 
 
 # Gives the users.json file asked by Admin only
@@ -284,3 +330,41 @@ def decrypter(text: str) -> str:
     if text is None:
         raise HTTPException(status_code=404, detail="null data in encrypter")
     return "".join(chr((ord(ch) - b) //  a) for ch in text)
+
+
+
+def room_bill(reservation_id:str=""):
+    if reservation_id=="":
+        raise HTTPException(status_code=422, detail="bad request")
+
+    if os.path.exists("reservations.json"):
+        try:
+            with open("reservations.json", "r") as file:
+                data = json.load(file)
+                for u in data:
+                    if u.get("reservation_id") == reservation_id:
+                        return u.get("total_price")
+        except JSONDecodeError:
+            raise HTTPException(status_code=400, detail="reservations.json file is empty")
+    else:
+        raise HTTPException(status_code=404, detail="reservations.json file not found")
+
+def services_bill(reservation_id:str=""):
+    if reservation_id=="":
+        raise HTTPException(status_code=422, detail="bad request")
+
+    if os.path.exists("services.json"):
+        try:
+            with open("services.json", "r") as file:
+                data=json.load(file)
+                amt=0.0
+                for s in data:
+                    if s.get("reservation_id") == reservation_id:
+                        amt+=s.get("amount_paise")
+
+                return amt
+        except JSONDecodeError:
+            raise HTTPException(status_code=400, detail="services.json file is empty")
+
+    else:
+        raise HTTPException(status_code=404, detail="services.json file not found")
