@@ -20,7 +20,7 @@ class PrebookIn(BaseModel):
 
 class UserAuth(BaseModel):
     username: str = Field(min_length=2, max_length=20)
-    password: str = Field(min_length=2,max_lenght = 20)
+    password: str = Field(min_length=2,max_length = 20)
 
 
 def read_json(filename):
