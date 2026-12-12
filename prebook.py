@@ -19,8 +19,8 @@ class PrebookIn(BaseModel):
 
 
 class UserAuth(BaseModel):
-    username: str = Field(min_length=2, max_length=8)
-    password: str = Field(min_length=2)
+    username: str = Field(min_length=2, max_length=20)
+    password: str = Field(min_length=2,max_lenght = 20)
 
 
 def read_json(filename):
@@ -97,7 +97,7 @@ def login_from_prebook(user: UserAuth):
 # 1. Create a prebooking (auto-assigns the first free room of the requested type)
 @router.post("/api/bookings/prebook", status_code=201)
 def make_prebooking(booking: PrebookIn, x_role: str = Header(...)):
-    if x_role.lower() not in ["user", "customer", "admin", "manager"]:
+    if x_role.lower() not in ["user", "admin"]:
         raise HTTPException(status_code=403, detail="you are not allowed to do this")
 
     start_date, end_date = validate_stay_dates(booking.check_in, booking.check_out)
@@ -174,7 +174,7 @@ def get_bookings(
     room_id: int = Query(None),
     x_role: str = Header(...),
 ):
-    if x_role.lower() not in ["admin", "manager", "service"]:
+    if x_role.lower() not in ["admin"]:
         raise HTTPException(status_code=403, detail="only admins can see this")
 
     all_res = read_json("reservations.json")
